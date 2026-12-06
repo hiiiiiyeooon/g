@@ -11,8 +11,9 @@ interface Props {
   theme: ThemeDef;
   profile: Profile;
   pet: PetState;
-  daily: DailyRecord;
+  daily: DailyRec;
   solved: SolvedRecord[];
+  generatedCount: number;
   onStart: () => void;
 }
 
@@ -22,7 +23,7 @@ const PET_SPEECH: Record<'idle' | 'progress' | 'done', string[]> = {
   done: ['오늘 목표 완료! 정말 대단해!', '너 때문에 오늘도 멋진 하루!', '목표 달성! 내일도 기대된다!'],
 };
 
-export function Home({ theme, profile, pet, daily, solved, onStart }: Props) {
+export function Home({ theme, profile, pet, daily, solved, generatedCount, onStart }: Props) {
   const petDef = getPet(profile.petId);
   const percent = Math.min(100, Math.round((daily.count / profile.dailyGoal) * 100));
   const mood = daily.count === 0 ? 'idle' : percent >= 100 ? 'done' : 'progress';
@@ -133,6 +134,9 @@ export function Home({ theme, profile, pet, daily, solved, onStart }: Props) {
           <div className="flex items-center gap-1.5 mt-2.5 text-[11px] font-semibold text-gray-500">
             <BookOpen size={13} style={{ color: theme.accent }} />
             누적 {totalSolved}지문 완료
+          </div>
+          <div className="mt-2 rounded-xl px-3 py-2 text-[11px] font-semibold" style={{ backgroundColor: theme.tint, color: theme.accentDark }}>
+            현재 학습 가능한 지문: {BUILTIN_COUNT + generatedCount}개 + 무한 생성 가능
           </div>
         </div>
       </div>

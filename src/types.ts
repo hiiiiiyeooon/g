@@ -65,7 +65,7 @@ export interface Question {
   answerIndex: number;
   hint1: string;
   hint2: string;
-  kind: '이해' | '추론' | '어휘';
+  kind: '이해' | '추론' | '어휘' | '논리' | '보기';
 }
 
 export interface Passage {

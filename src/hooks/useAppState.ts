@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type {
   BoardPost,
   NoteItem,
+  Passage,
   PetState,
   Profile,
   SolvedRecord,
@@ -46,6 +47,14 @@ export const postsKey = 'posts';
 export const dailyKey = 'daily';
 export const likedPostsKey = 'liked-posts';
 export const myRepliesKey = 'my-replies';
+export const generatedKey = 'generated-passages';
+
+export interface SolvedRecord {
+  passageId: string;
+  usedHint: boolean;
+  wrongAttempts: number;
+  solvedAt: number;
+}
 
 export interface DailyRecord {
   date: string;
@@ -88,6 +97,9 @@ export function useAppState() {
     });
     return rec.date === todayStr() ? rec : { date: todayStr(), count: 0, celebrated: false };
   });
+  const [generated, setGenerated] = useState<Passage[]>(() =>
+    storage.load<Passage[]>(generatedKey, [])
+  );
 
   useEffect(() => {
     if (profile) storage.save(profileKey, profile);
@@ -98,6 +110,7 @@ export function useAppState() {
   useEffect(() => storage.save(noteKey, notes), [notes]);
   useEffect(() => storage.save(dailyKey, daily), [daily]);
   useEffect(() => storage.save(likedPostsKey, likedPosts), [likedPosts]);
+  useEffect(() => storage.save(generatedKey, generated), [generated]);
 
   const saveMyPosts = useCallback((mine: BoardPost[]) => storage.save(postsKey, mine), []);
 
@@ -153,8 +166,14 @@ export function useAppState() {
     setNotes((prev) => prev.filter((n) => n.passageId !== passageId));
   }, []);
 
+  const addGenerated = useCallback((p: Passage) => {
+    setGenerated((prev) =>
+      prev.some((g) => g.id === p.id) || prev.some((g) => g.title === p.title)
+        ? prev
+        : [p, ...prev].slice(0, 100)
+    );
+  }, []);
   const addPost = useCallback(
-    (post: BoardPost) => {
       setPosts((prev) => {
         const mine = [post, ...prev.filter((p) => !p.isSample)];
         saveMyPosts(mine);
@@ -198,7 +217,7 @@ export function useAppState() {
   );
 
   const resetAll = useCallback(() => {
-    [profileKey, petKey, solvedKey, noteKey, postsKey, dailyKey, likedPostsKey, 'theme-override'].forEach(
+    [profileKey, petKey, solvedKey, noteKey, postsKey, dailyKey, likedPostsKey, 'theme-override', generatedKey].forEach(
       (k) => storage.remove(k)
     );
     setProfile(null);
@@ -208,6 +227,7 @@ export function useAppState() {
     setNotes([]);
     setPosts(SAMPLE_POSTS);
     setLikedPosts([]);
+    setGenerated([]);
     setDaily({ date: todayStr(), count: 0, celebrated: false });
   }, []);
 
@@ -221,7 +241,9 @@ export function useAppState() {
     notes,
     posts,
     daily,
+    generated,
     completeProfile,
+    addGenerated,
     recordSolved,
     markCelebrated,
     addToNote,

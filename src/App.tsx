@@ -63,12 +63,14 @@ export default function App() {
           {view.screen === 'reading' ? (
             <Reading
               theme={theme}
-              petId={profile.petId}
-              petName={profile.petName}
+              profile={profile}
+              solvedIds={state.solved.map((s) => s.passageId)}
+              generated={state.generated}
               onSolved={(pid, usedHint, wrong) => {
                 state.recordSolved(pid, usedHint, wrong, usedHint || wrong > 0 ? 10 : 20);
               }}
               onSaveToNote={state.addToNote}
+              onGenerated={state.addGenerated}
               onBack={() => setView({ screen: 'tabs', tab: 'home' })}
             />
           ) : view.tab === 'home' ? (

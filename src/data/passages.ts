@@ -1,4 +1,4 @@
-import type { Question, ReadingLevel, SubjectCategory } from '@/types';
+import type { Passage, Question, ReadingLevel, SubjectCategory } from '@/types';
 import { buildQuestionSet } from '@/data/questionBuilder';
 
 interface RawPassage {
@@ -682,3 +682,13 @@ export const PASSAGES = raw.map((p) => ({
 }));
 
 export const BUILTIN_COUNT = PASSAGES.length;
+
+/** All passages available: built-in exam passages + user-generated cached passages. */
+export const allPassages = (generated: Passage[]): Passage[] => [
+  ...generated,
+  ...PASSAGES,
+];
+
+/** A passage is fully completed when every question has been solved (record kept per question run). */
+export const isPassageCompleted = (solvedRecords: { passageId: string }[], passageId: string): boolean =>
+  solvedRecords.some((s) => s.passageId === passageId);

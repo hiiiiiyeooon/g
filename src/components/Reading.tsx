@@ -1,125 +1,277 @@
 import { useMemo, useState } from 'react';
-import { BookMarked, ChevronLeft, CheckCircle2, KeyRound, Lightbulb, Plus, Sparkles, X } from 'lucide-react';
-import type { Passage, Question, SubjectCategory, ThemeDef } from '@/types';
-import { PASSAGES } from '@/data/passages';
+import {
+  BookMarked,
+  BookOpen,
+  CheckCircle2,
+  GraduationCap,
+  Loader2,
+  RotateCcw,
+  Sparkles,
+} from 'lucide-react';
+import type { Passage, Profile, SubjectCategory, ThemeDef } from '@/types';
+import { allPassages, PASSAGES } from '@/data/passages';
+import { normalizeQuestions } from '@/utils/normalizeQuestions';
+import { generateAcademicPassage } from '@/utils/academicGenerator';
 import { PetArt } from '@/components/PetArt';
 
 interface Props {
   theme: ThemeDef;
-  petId: string;
-  petName: string;
-  initialCategory?: SubjectCategory | '전체';
+  profile: Profile;
+  solvedIds: string[];
+  generated: Passage[];
   onSolved: (passageId: string, usedHint: boolean, wrongAttempts: number) => void;
   onSaveToNote: (passageId: string) => void;
+  onGenerated: (p: Passage) => void;
   onBack: () => void;
 }
 
+type SubTab = 'todo' | 'done';
+
 const CATEGORIES: (SubjectCategory | '전체')[] = ['전체', '사회·경제', '법·미디어 리터러시', '과학·기술'];
 
-const EXP_FIRST_TRY = 20;
-const EXP_WITH_HINT = 10;
+export function Reading({
+  theme,
+  profile,
+  solvedIds,
+  generated,
+  onSolved,
+  onSaveToNote,
+  onGenerated,
+  onBack,
+}: Props) {
+  const [subTab, setSubTab] = useState<SubTab>('todo');
+  const [category, setCategory] = useState<SubjectCategory | '전체'>('전체');
+  const [active, setActive] = useState<Passage | null>(null);
+  const [generating, setGenerating] = useState(false);
+  const [genError, setGenError] = useState<string | null>(null);
 
-/** Safely normalize passages that may use either a `questions[]` array or legacy single-question fields. */
-function normalizeQuestions(p: Passage): Question[] {
-  const fromArray = Array.isArray((p as { questions?: Question[] }).questions)
-    ? ((p as { questions?: Question[] }).questions ?? [])
-    : [];
-  if (fromArray.length > 0) {
-    return fromArray.map((q) => ({
-      text: q?.text ?? '',
-      options: Array.isArray(q?.options) ? q.options : [],
-      answerIndex: typeof q?.answerIndex === 'number' ? q.answerIndex : 0,
-      hint1: q?.hint1 ?? '',
-      hint2: q?.hint2 ?? '',
-      kind: q?.kind ?? '이해',
-    }));
-  }
-  const legacy = p as unknown as {
-    question?: string;
-    options?: string[];
-    answerIndex?: number;
-    hint1?: string;
-    hint2?: string;
+  const solvedSet = useMemo(() => new Set(solvedIds), [solvedIds]);
+  const all = useMemo(() => allPassages(generated), [generated]);
+
+  const filtered = useMemo(
+    () => (category === '전체' ? all : all.filter((p) => p.category === category)),
+    [all, category]
+  );
+  const todo = useMemo(() => filtered.filter((p) => !solvedSet.has(p.id)), [filtered, solvedSet]);
+  const done = useMemo(() => filtered.filter((p) => solvedSet.has(p.id)), [filtered, solvedSet]);
+  const shown = subTab === 'todo' ? todo : done;
+
+  const handleGenerate = async () => {
+    setGenerating(true);
+    setGenError(null);
+    const usedTitles = all.filter((p) => p.source === 'wikipedia').map((p) => p.title);
+    const result = await generateAcademicPassage(profile, profile.readingLevel, usedTitles, category);
+    setGenerating(false);
+    if (result.passage) {
+      onGenerated(result.passage);
+      setActive(result.passage);
+    } else {
+      setGenError(
+        '새 지문을 만들지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.'
+      );
+    }
   };
-  if (legacy.question && Array.isArray(legacy.options) && legacy.options.length > 0) {
-    return [
-      {
-        text: legacy.question,
-        options: legacy.options,
-        answerIndex: typeof legacy.answerIndex === 'number' ? legacy.answerIndex : 0,
-        hint1: legacy.hint1 ?? '',
-        hint2: legacy.hint2 ?? '',
-        kind: '이해',
-      },
-    ];
+
+  if (active) {
+    return (
+      <PassageRunner
+        theme={theme}
+        profile={profile}
+        passage={active}
+        onSolved={onSolved}
+        onSaveToNote={onSaveToNote}
+        onBack={() => setActive(null)}
+      />
+    );
   }
-  return [];
+
+  return (
+    <div className="space-y-4 pb-4">
+      <div className="flex items-center gap-3">
+        <h1 className="text-xl font-extrabold text-gray-900">오늘의 독해 훈련</h1>
+        <button
+          onClick={onBack}
+          className="ml-auto text-xs font-semibold text-gray-400 hover:text-gray-600 transition-colors"
+        >
+          홈으로
+        </button>
+      </div>
+
+      <button
+        onClick={handleGenerate}
+        disabled={generating}
+        style={{ backgroundColor: theme.accent, boxShadow: `0 8px 20px ${theme.accent}44` }}
+        className="w-full rounded-2xl py-4 text-white font-bold text-[15px] flex items-center justify-center gap-2 transition-all duration-200 active:scale-[0.98] disabled:opacity-70"
+      >
+        {generating ? (
+          <>
+            <Loader2 size={18} className="animate-spin" />
+            새 지문을 만들고 있어요…
+          </>
+        ) : (
+          <>
+            <GraduationCap size={18} />
+            학술·수능형 고난도 지문 무한 생성
+          </>
+        )}
+      </button>
+      {genError && (
+        <p className="text-xs text-red-400 text-center animate-fadeIn">{genError}</p>
+      )}
+
+      <div className="grid grid-cols-2 gap-2">
+        <button
+          onClick={() => setSubTab('todo')}
+          style={subTab === 'todo' ? { backgroundColor: theme.accent, borderColor: theme.accent } : {}}
+          className={`rounded-2xl border px-3 py-2.5 text-[13px] font-bold transition-all active:scale-[0.98] flex items-center justify-center gap-1.5 ${
+            subTab === 'todo' ? 'text-white border-transparent' : 'border-gray-200 bg-white text-gray-600'
+          }`}
+        >
+          <BookOpen size={15} />
+          미완료 지문 (학습할 지문)
+          <span
+            className="rounded-full px-1.5 py-0.5 text-[10px] font-extrabold"
+            style={{
+              backgroundColor: subTab === 'todo' ? 'rgba(255,255,255,0.25)' : theme.accentSoft,
+              color: subTab === 'todo' ? '#fff' : theme.accentDark,
+            }}
+          >
+            {todo.length}
+          </span>
+        </button>
+        <button
+          onClick={() => setSubTab('done')}
+          style={subTab === 'done' ? { backgroundColor: theme.accent, borderColor: theme.accent } : {}}
+          className={`rounded-2xl border px-3 py-2.5 text-[13px] font-bold transition-all active:scale-[0.98] flex items-center justify-center gap-1.5 ${
+            subTab === 'done' ? 'text-white border-transparent' : 'border-gray-200 bg-white text-gray-600'
+          }`}
+        >
+          <CheckCircle2 size={15} />
+          수행 완료 지문 (복습하기)
+          <span
+            className="rounded-full px-1.5 py-0.5 text-[10px] font-extrabold"
+            style={{
+              backgroundColor: subTab === 'done' ? 'rgba(255,255,255,0.25)' : theme.accentSoft,
+              color: subTab === 'done' ? '#fff' : theme.accentDark,
+            }}
+          >
+            {done.length}
+          </span>
+        </button>
+      </div>
+
+      <div className="flex gap-2 overflow-x-auto pb-1 -mx-1 px-1 scrollbar-none">
+        {CATEGORIES.map((c) => (
+          <button
+            key={c}
+            onClick={() => setCategory(c)}
+            style={c === category ? { backgroundColor: theme.accent, borderColor: theme.accent } : {}}
+            className={`shrink-0 rounded-full border px-3.5 py-2 text-[13px] font-semibold transition-all active:scale-95 ${
+              c === category ? 'text-white border-transparent' : 'border-gray-200 bg-white text-gray-600'
+            }`}
+          >
+            {c}
+          </button>
+        ))}
+      </div>
+
+      {shown.length === 0 && (
+        <div className="rounded-2xl border border-dashed border-gray-200 bg-white p-8 text-center">
+          {subTab === 'todo' ? (
+            <>
+              <p className="text-sm font-bold text-gray-700">학습할 지문이 없어요</p>
+              <p className="text-xs text-gray-400 mt-1">
+                위의 생성 버튼을 눌러 새 지문을 만들어 보세요!
+              </p>
+            </>
+          ) : (
+            <p className="text-sm text-gray-400">아직 완료한 지문이 없어요. 첫 지문을 해결해 보세요!</p>
+          )}
+        </div>
+      )}
+
+      <div className="space-y-3">
+        {shown.map((p) => (
+          <button
+            key={p.id}
+            onClick={() => setActive(p)}
+            className="w-full text-left rounded-2xl border border-gray-100 bg-white p-4 shadow-sm transition-all duration-200 hover:shadow-md active:scale-[0.99]"
+          >
+            <div className="flex items-center gap-2 mb-2 flex-wrap">
+              <span
+                className="rounded-full px-2.5 py-0.5 text-[11px] font-bold"
+                style={{ backgroundColor: theme.accentSoft, color: theme.accentDark }}
+              >
+                {p.category} · {p.subjectLabel}
+              </span>
+              {p.source === 'wikipedia' && (
+                <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-500 border border-emerald-100">
+                  실시간 생성
+                </span>
+              )}
+              {solvedSet.has(p.id) && (
+                <span className="ml-auto flex items-center gap-1 text-[11px] font-bold" style={{ color: theme.accent }}>
+                  <CheckCircle2 size={13} />
+                  완료
+                </span>
+              )}
+            </div>
+            <p className="text-[15px] font-bold text-gray-900 leading-snug">{p.title}</p>
+            <p className="text-xs text-gray-400 mt-1.5 line-clamp-2">{p.passage.replace(/\n+/g, ' ')}</p>
+            <div className="mt-2 flex items-center gap-2">
+              <span className="text-[11px] font-semibold text-gray-400">{p.difficulty}</span>
+              <span className="text-[11px] text-gray-300">· 문제 {(p.questions ?? []).length}개</span>
+            </div>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
 }
+
+/* ---------------- passage runner ---------------- */
 
 interface QState {
   disabled: number[];
   hintLevel: number;
   solved: boolean;
 }
-
 const freshQState = (): QState => ({ disabled: [], hintLevel: 0, solved: false });
 
-export function Reading({
+function PassageRunner({
   theme,
-  petId,
-  petName,
-  initialCategory = '전체',
+  profile,
+  passage,
   onSolved,
   onSaveToNote,
   onBack,
-}: Props) {
-  const [category, setCategory] = useState<SubjectCategory | '전체'>(initialCategory);
-  const [passageId, setPassageId] = useState<string | null>(null);
+}: {
+  theme: ThemeDef;
+  profile: Profile;
+  passage: Passage;
+  onSolved: Props['onSolved'];
+  onSaveToNote: Props['onSaveToNote'];
+  onBack: () => void;
+}) {
+  const questions = useMemo(() => normalizeQuestions(passage), [passage]);
   const [qIndex, setQIndex] = useState(0);
   const [qStates, setQStates] = useState<QState[]>([]);
-  const [selected, setSelected] = useState<number | null>(null);
-  const [shakeIdx, setShakeIdx] = useState<number | null>(null);
   const [savedToNote, setSavedToNote] = useState(false);
-  const [showCategory, setShowCategory] = useState(false);
 
-  const list = useMemo(
-    () => (category === '전체' ? PASSAGES : PASSAGES.filter((p) => p.category === category)),
-    [category]
-  );
-  const passage = useMemo(
-    () => PASSAGES.find((p) => p.id === passageId) ?? null,
-    [passageId]
-  );
-  const questions = useMemo(() => (passage ? normalizeQuestions(passage) : []), [passage]);
   const currentQ = questions[qIndex] ?? null;
   const current = qStates[qIndex] ?? freshQState();
-  const allDone = questions.length > 0 && qStates.slice(0, questions.length).every((s) => s?.solved);
+  const allDone = questions.length > 0 && questions.every((_, i) => qStates[i]?.solved);
   const totalWrong = qStates.reduce((sum, s) => sum + (s?.disabled.length ?? 0), 0);
   const usedAnyHint = qStates.some((s) => (s?.hintLevel ?? 0) > 0);
 
-  const resetQuestionState = () => {
-    setQIndex(0);
-    setQStates([]);
-    setSelected(null);
-    setShakeIdx(null);
-    setSavedToNote(false);
-  };
-
-  const openPassage = (id: string) => {
-    setPassageId(id);
-    resetQuestionState();
-  };
-
   const pick = (idx: number) => {
-    if (!passage || !currentQ || current.solved || current.disabled.includes(idx)) return;
-    setSelected(idx);
+    if (!currentQ || current.solved || current.disabled.includes(idx)) return;
     if (idx === currentQ.answerIndex) {
       setQStates((prev) => {
         const next = [...prev];
         next[qIndex] = { ...current, solved: true };
         return next;
       });
-      setSelected(null);
       const isLast = qIndex >= questions.length - 1;
       if (isLast) {
         onSolved(passage.id, usedAnyHint || current.hintLevel > 0, totalWrong + current.disabled.length);
@@ -136,99 +288,7 @@ export function Reading({
       next[qIndex] = { ...current, disabled: nextDisabled, hintLevel: Math.min(current.hintLevel + 1, 2) };
       return next;
     });
-    setShakeIdx(idx);
-    setTimeout(() => setShakeIdx(null), 450);
-    setSelected(null);
   };
-
-  const goNextQuestion = () => {
-    setQIndex((i) => Math.min(i + 1, questions.length - 1));
-    setSelected(null);
-    setShakeIdx(null);
-  };
-
-  if (!passage) {
-    return (
-      <div className="space-y-4 pb-4">
-        <div className="flex items-center gap-3">
-          <h1 className="text-xl font-extrabold text-gray-900">오늘의 독해 훈련</h1>
-          <button
-            onClick={onBack}
-            className="ml-auto text-xs font-semibold text-gray-400 hover:text-gray-600 transition-colors"
-          >
-            홈으로
-          </button>
-        </div>
-        {showCategory && (
-          <div className="grid grid-cols-2 gap-2 animate-fadeIn">
-            {CATEGORIES.map((c) => (
-              <button
-                key={c}
-                onClick={() => { setCategory(c); setShowCategory(false); }}
-                style={c === category ? { backgroundColor: theme.accent, borderColor: theme.accent } : {}}
-                className={`rounded-full border px-3 py-2 text-[13px] font-semibold transition-all active:scale-95 ${
-                  c === category ? 'text-white border-transparent' : 'border-gray-200 bg-white text-gray-600'
-                }`}
-              >
-                {c}
-              </button>
-            ))}
-          </div>
-        )}
-        <div className="flex gap-2 overflow-x-auto pb-1 -mx-1 px-1 scrollbar-none">
-          {CATEGORIES.map((c) => (
-            <button
-              key={c}
-              onClick={() => setCategory(c)}
-              style={c === category ? { backgroundColor: theme.accent, borderColor: theme.accent } : {}}
-              className={`shrink-0 rounded-full border px-3.5 py-2 text-[13px] font-semibold transition-all active:scale-95 ${
-                c === category ? 'text-white border-transparent' : 'border-gray-200 bg-white text-gray-600'
-              }`}
-            >
-              {c}
-            </button>
-          ))}
-        </div>
-        <div className="space-y-3">
-          {list.map((p) => (
-            <button
-              key={p.id}
-              onClick={() => openPassage(p.id)}
-              className="w-full text-left rounded-2xl border border-gray-100 bg-white p-4 shadow-sm transition-all duration-200 hover:shadow-md active:scale-[0.99]"
-            >
-              <span
-                className="inline-block rounded-full px-2.5 py-0.5 text-[11px] font-bold mb-2"
-                style={{ backgroundColor: theme.accentSoft, color: theme.accentDark }}
-              >
-                {p.category} · {p.subjectLabel}
-              </span>
-              <p className="text-[15px] font-bold text-gray-900 leading-snug">{p.title}</p>
-              <p className="text-xs text-gray-400 mt-1.5 line-clamp-2">{p.passage}</p>
-            </button>
-          ))}
-        </div>
-      </div>
-    );
-  }
-
-  if (questions.length === 0) {
-    return (
-      <div className="space-y-4 pb-4">
-        <button
-          onClick={() => { setPassageId(null); resetQuestionState(); }}
-          className="rounded-xl border border-gray-200 bg-white p-2 text-gray-500 active:scale-95 transition-transform"
-          aria-label="목록으로"
-        >
-          <ChevronLeft size={18} />
-        </button>
-        <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
-          <h1 className="text-lg font-extrabold text-gray-900 leading-snug mb-3">{passage.title}</h1>
-          <p className="text-[14px] text-gray-700 leading-[1.75]">{passage.passage}</p>
-          <p className="text-sm text-gray-400 mt-6 text-center">이 지문은 아직 준비 중인 문제가 없어요.</p>
-        </div>
-      </div>
-    );
-  }
 
   const currentHint =
     !current.solved && current.hintLevel === 1
@@ -241,11 +301,11 @@ export function Reading({
     <div className="space-y-4 pb-4">
       <div className="flex items-center gap-2">
         <button
-          onClick={() => { setPassageId(null); resetQuestionState(); }}
+          onClick={onBack}
           className="rounded-xl border border-gray-200 bg-white p-2 text-gray-500 active:scale-95 transition-transform"
           aria-label="목록으로"
         >
-          <ChevronLeft size={18} />
+          <RotateCcw size={16} />
         </button>
         <span
           className="rounded-full px-2.5 py-1 text-[11px] font-bold"
@@ -272,13 +332,13 @@ export function Reading({
             style={{ backgroundColor: theme.tint, border: `1px solid ${theme.ring}` }}
           >
             <div className="rounded-2xl p-1.5" style={{ backgroundColor: '#fff' }}>
-              <PetArt petId={petId} theme={theme.id} size={44} />
+              <PetArt petId={profile.petId} theme={theme.id} size={44} />
             </div>
             <div>
               <p className="text-sm font-bold" style={{ color: theme.accentDark }}>
-                모든 문제를 해결했어요! {usedAnyHint || totalWrong > 0 ? `+${EXP_WITH_HINT} EXP` : `+${EXP_FIRST_TRY} EXP`}
+                모든 문제를 해결했어요!
               </p>
-              <p className="text-xs text-gray-500">{petName}가 경험치를 얻었어요.</p>
+              <p className="text-xs text-gray-500">{profile.petName}가 경험치를 얻었어요.</p>
             </div>
           </div>
 
@@ -311,12 +371,11 @@ export function Reading({
               {savedToNote ? '노트에 저장됨' : '오답·어휘 노트에 저장'}
             </button>
             <button
-              onClick={() => { setPassageId(null); resetQuestionState(); }}
-              className="flex-1 rounded-2xl py-3 text-sm font-bold text-white transition-all active:scale-[0.98] flex items-center justify-center gap-1.5"
+              onClick={onBack}
+              className="flex-1 rounded-2xl py-3 text-sm font-bold text-white transition-all active:scale-[0.98]"
               style={{ backgroundColor: theme.accent }}
             >
-              <Plus size={16} />
-              다음 지문 풀기
+              목록으로
             </button>
           </div>
         </div>
@@ -324,7 +383,7 @@ export function Reading({
         currentQ && (
           <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
             <div className="flex items-center gap-2 mb-3">
-              <p className="text-[14px] font-bold text-gray-900 flex-1">{currentQ.text}</p>
+              <p className="text-[14px] font-bold text-gray-900 flex-1 whitespace-pre-line">{currentQ.text}</p>
               {currentQ.kind && (
                 <span
                   className="shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold"
@@ -338,7 +397,6 @@ export function Reading({
               {(currentQ.options ?? []).map((opt, idx) => {
                 const isDisabled = current.disabled.includes(idx);
                 const isCorrect = current.solved && idx === currentQ.answerIndex;
-                const isWrongPick = shakeIdx === idx;
                 return (
                   <button
                     key={idx}
@@ -351,7 +409,7 @@ export function Reading({
                         : current.solved
                           ? ''
                           : 'border-gray-200 bg-white text-gray-700 hover:border-gray-300 active:scale-[0.99]'
-                    } ${isCorrect ? 'shadow-sm' : ''} ${isWrongPick ? 'animate-shake' : ''}`}
+                    } ${isCorrect ? 'shadow-sm' : ''} ${!isCorrect && !isDisabled && !current.solved ? 'active:scale-[0.99]' : ''}`}
                   >
                     <span
                       className="shrink-0 w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold mt-0.5"
@@ -384,58 +442,26 @@ export function Reading({
                 style={{ backgroundColor: theme.tint, borderColor: theme.ring }}
               >
                 <div className="flex items-center gap-2 mb-1.5">
-                  <Lightbulb size={16} style={{ color: theme.accent }} />
+                  <Sparkles size={15} style={{ color: theme.accent }} />
                   <p className="text-[13px] font-bold" style={{ color: theme.accentDark }}>
                     독해 & 핵심 개념 힌트 {current.hintLevel}
                   </p>
                 </div>
                 <p className="text-[13px] text-gray-700 leading-relaxed">{currentHint}</p>
-                <p className="text-[11px] text-gray-400 mt-2">
-                  힌트를 참고해 다시 골라 보세요. 남은 선택지 중에 정답이 있어요!
-                </p>
               </div>
-            )}
-
-            {!current.solved && current.disabled.length >= 2 && (
-              <p className="mt-3 text-[12px] text-gray-400 text-center">
-                거의 다 왔어요! 힌트를 다시 읽고 남은 선택지를 비교해 보세요.
-              </p>
             )}
 
             {current.solved && qIndex < questions.length - 1 && (
               <button
-                onClick={goNextQuestion}
-                className="mt-4 w-full rounded-2xl py-3.5 text-sm font-bold text-white transition-all active:scale-[0.98] flex items-center justify-center gap-1.5"
+                onClick={() => setQIndex((i) => i + 1)}
+                className="mt-4 w-full rounded-2xl py-3.5 text-sm font-bold text-white transition-all active:scale-[0.98]"
                 style={{ backgroundColor: theme.accent }}
               >
                 다음 문제 ({qIndex + 2} / {questions.length})
-                <ChevronLeft size={16} className="rotate-180" />
               </button>
             )}
           </div>
         )
-      )}
-
-      <button
-        onClick={() => setShowCategory((s) => !s)}
-        className="w-full rounded-2xl border border-gray-100 bg-white p-3 text-xs font-semibold text-gray-400 flex items-center justify-center gap-1.5"
-      >
-        <KeyRound size={13} />
-        카테고리 바꾸기
-      </button>
-      {showCategory && (
-        <div className="grid grid-cols-2 gap-2 animate-fadeIn">
-          {CATEGORIES.filter((c) => c !== '전체').map((c) => (
-            <button
-              key={c}
-              onClick={() => { setCategory(c); setPassageId(null); resetQuestionState(); setShowCategory(false); }}
-              className="rounded-2xl border border-gray-200 bg-white px-3 py-2.5 text-[13px] font-semibold text-gray-600 active:scale-95 transition-transform flex items-center justify-between"
-            >
-              {c}
-              <X size={13} className="text-gray-300" />
-            </button>
-          ))}
-        </div>
       )}
     </div>
   );
