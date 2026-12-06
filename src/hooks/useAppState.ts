@@ -178,7 +178,7 @@ export function useAppState() {
         const mine = [post, ...prev.filter((p) => !p.isSample)];
         saveMyPosts(mine);
         return [post, ...prev];
-      });
+      }));
     },
     [saveMyPosts]
   );
