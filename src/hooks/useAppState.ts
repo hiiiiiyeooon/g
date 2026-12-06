@@ -162,23 +162,13 @@ export function useAppState() {
     );
   }, []);
 
-  const removeFromNote = useCallback((passageId: string) => {
-    setNotes((prev) => prev.filter((n) => n.passageId !== passageId));
-  }, []);
-
-  const addGenerated = useCallback((p: Passage) => {
-    setGenerated((prev) =>
-      prev.some((g) => g.id === p.id) || prev.some((g) => g.title === p.title)
-        ? prev
-        : [p, ...prev].slice(0, 100)
-    );
-  }, []);
-  const addPost = useCallback(
+const addPost = useCallback(
+    (post: CommunityPost) => {
       setPosts((prev) => {
         const mine = [post, ...prev.filter((p) => !p.isSample)];
         saveMyPosts(mine);
         return [post, ...prev];
-      }));
+      });
     },
     [saveMyPosts]
   );
