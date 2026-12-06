@@ -5,7 +5,6 @@ import type {
   Passage,
   PetState,
   Profile,
-  SolvedRecord,
   ThemeId,
 } from '@/types';
 import { getPet, getTheme } from '@/types';
@@ -162,8 +161,20 @@ export function useAppState() {
     );
   }, []);
 
-const addPost = useCallback(
-    (post: CommunityPost) => {
+  const addGenerated = useCallback((p: Passage) => {
+    setGenerated((prev) =>
+      prev.some((g) => g.id === p.id) || prev.some((g) => g.title === p.title)
+        ? prev
+        : [p, ...prev].slice(0, 100)
+    );
+  }, []);
+
+  const removeFromNote = useCallback((passageId: string) => {
+    setNotes((prev) => prev.filter((n) => n.passageId !== passageId));
+  }, []);
+
+  const addPost = useCallback(
+    (post: BoardPost) => {
       setPosts((prev) => {
         const mine = [post, ...prev.filter((p) => !p.isSample)];
         saveMyPosts(mine);

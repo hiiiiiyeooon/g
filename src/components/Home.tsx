@@ -5,13 +5,14 @@ import { getPet } from '@/types';
 import type { PetState, Profile, SolvedRecord } from '@/types';
 import type { DailyRecord } from '@/hooks/useAppState';
 import { EXP_PER_LEVEL } from '@/hooks/useAppState';
+import { BUILTIN_COUNT } from '@/data/passages';
 import { PetArt } from '@/components/PetArt';
 
 interface Props {
   theme: ThemeDef;
   profile: Profile;
   pet: PetState;
-  daily: DailyRec;
+  daily: DailyRecord;
   solved: SolvedRecord[];
   generatedCount: number;
   onStart: () => void;

@@ -80,6 +80,7 @@ export default function App() {
               pet={state.pet}
               daily={state.daily}
               solved={state.solved}
+              generatedCount={state.generated.length}
               onStart={() => setView({ screen: 'reading' })}
             />
           ) : view.tab === 'notes' ? (
