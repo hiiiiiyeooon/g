@@ -1,4 +1,4 @@
-import type { Passage, Question, ReadingLevel, SubjectCategory } from '@/types';
+import type { Passage, PurposeId, Question, ReadingLevel, SubjectCategory } from '@/types';
 import { PURPOSES } from '@/types';
 import { buildQuestionSet } from '@/data/questionBuilder';
 

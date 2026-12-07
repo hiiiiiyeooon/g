@@ -9,7 +9,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import type { Passage, Profile, SubjectCategory, ThemeDef } from '@/types';
-import { allPassages, PASSAGES } from '@/data/passages';
+import { allPassages, purposePassages } from '@/data/passages';
 import { normalizeQuestions } from '@/utils/normalizeQuestions';
 import { generateAcademicPassage } from '@/utils/academicGenerator';
 import { PetArt } from '@/components/PetArt';
@@ -46,7 +46,14 @@ export function Reading({
   const [genError, setGenError] = useState<string | null>(null);
 
   const solvedSet = useMemo(() => new Set(solvedIds), [solvedIds]);
-  const all = useMemo(() => allPassages(generated), [generated]);
+  // Purpose-first list: built-in passages matching the user's learning purpose, then the rest.
+  const all = useMemo(() => {
+    const every = allPassages(generated);
+    const matched = new Set(purposePassages(profile.purpose).map((p) => p.id));
+    return [...every].sort(
+      (a, b) => Number(matched.has(b.id)) - Number(matched.has(a.id))
+    );
+  }, [generated, profile.purpose]);
 
   const filtered = useMemo(
     () => (category === '전체' ? all : all.filter((p) => p.category === category)),

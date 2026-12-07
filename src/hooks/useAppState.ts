@@ -66,9 +66,11 @@ export const todayStr = () => new Date().toISOString().slice(0, 10);
 export const EXP_PER_LEVEL = 100;
 
 export function useAppState() {
-  const [profile, setProfile] = useState<Profile | null>(() =>
-    storage.load<Profile | null>(profileKey, null)
-  );
+  const [profile, setProfile] = useState<Profile | null>(() => {
+    const loaded = storage.load<Profile | null>(profileKey, null);
+    // Migrate profiles saved before the learning-purpose axis existed.
+    return loaded && !loaded.purpose ? { ...loaded, purpose: 'csat' as const } : loaded;
+  });
   const [themeOverride, setThemeOverride] = useState<ThemeId | null>(() =>
     storage.load<ThemeId | null>('theme-override', null)
   );

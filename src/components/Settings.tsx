@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Palette, RotateCcw, Save, Target } from 'lucide-react';
-import type { DailyGoal, Profile, ReadingLevel, SchoolLevel, ThemeDef, ThemeId } from '@/types';
-import { PET_DEFS, THEMES, getPet, getTheme } from '@/types';
+import type { DailyGoal, Profile, PurposeId, ReadingLevel, SchoolLevel, ThemeDef, ThemeId } from '@/types';
+import { PET_DEFS, PURPOSES, THEMES, getPet, getTheme } from '@/types';
 import { PetArt } from '@/components/PetArt';
 
 interface Props {
@@ -34,6 +34,7 @@ export function Settings({
   const [ultimateGoal, setUltimateGoal] = useState(profile.ultimateGoal);
   const [dailyGoal, setDailyGoal] = useState<DailyGoal>(profile.dailyGoal);
   const [readingLevel, setReadingLevel] = useState<ReadingLevel>(profile.readingLevel);
+  const [purpose, setPurpose] = useState<PurposeId>(profile.purpose);
   const [grade, setGrade] = useState(profile.grade);
   const [level, setLevel] = useState<SchoolLevel>(profile.level);
   const [petName, setPetName] = useState(profile.petName);
@@ -46,13 +47,14 @@ export function Settings({
     ultimateGoal !== profile.ultimateGoal ||
     dailyGoal !== profile.dailyGoal ||
     readingLevel !== profile.readingLevel ||
+    purpose !== profile.purpose ||
     grade !== profile.grade ||
     level !== profile.level ||
     petName !== profile.petName ||
     petId !== profile.petId;
 
   const save = () => {
-    onUpdateProfile({ ...profile, ultimateGoal: ultimateGoal.trim() || profile.ultimateGoal, dailyGoal, readingLevel, grade, level, petId, petName: petName.trim() || profile.petName });
+    onUpdateProfile({ ...profile, ultimateGoal: ultimateGoal.trim() || profile.ultimateGoal, dailyGoal, readingLevel, purpose, grade, level, petId, petName: petName.trim() || profile.petName });
     setSaved(true);
     setTimeout(() => setSaved(false), 1800);
   };
@@ -105,6 +107,24 @@ export function Settings({
               }`}
             >
               {rl}
+            </button>
+          ))}
+        </div>
+        <p className={`${label} mt-4`}>훈련 목적</p>
+        <div className="space-y-2">
+          {PURPOSES.map((p) => (
+            <button
+              key={p.id}
+              onClick={() => setPurpose(p.id)}
+              style={purpose === p.id ? { backgroundColor: theme.accent, borderColor: theme.accent } : {}}
+              className={`w-full rounded-xl border px-3 py-2.5 text-left transition-all active:scale-[0.99] ${
+                purpose === p.id ? 'text-white border-transparent' : 'border-gray-200 text-gray-600'
+              }`}
+            >
+              <span className="text-[13px] font-semibold">{p.label}</span>
+              <span className={`block text-[11px] mt-0.5 ${purpose === p.id ? 'text-white/80' : 'text-gray-400'}`}>
+                {p.desc}
+              </span>
             </button>
           ))}
         </div>

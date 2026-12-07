@@ -19,6 +19,7 @@ const DAILY_BONUS_EXP = 20;
 export default function App() {
   const state = useAppState();
   const [view, setView] = useState<View>({ screen: 'tabs', tab: 'home' });
+  const [toastVisible, setToastVisible] = useState(true);
   const [lastDailyCount, setLastDailyCount] = useState(0);
 
   useEffect(() => {
@@ -42,6 +43,16 @@ export default function App() {
     if (!profile) return false;
     return state.daily.count >= profile.dailyGoal;
   }, [profile, state.daily.count]);
+
+  // Auto-dismiss the celebration toast 2s after it appears, with a fade-out.
+  useEffect(() => {
+    if (!showCelebration) {
+      setToastVisible(true);
+      return;
+    }
+    const timer = setTimeout(() => setToastVisible(false), 2000);
+    return () => clearTimeout(timer);
+  }, [showCelebration]);
 
   if (!profile) {
     return <Onboarding theme={theme} onComplete={state.completeProfile} />;
@@ -107,7 +118,11 @@ export default function App() {
         </main>
 
         {showCelebration && (
-          <div className="pointer-events-none fixed inset-0 z-40 flex items-start justify-center pt-20 px-6">
+          <div
+            className={`pointer-events-none fixed inset-0 z-40 flex items-start justify-center pt-20 px-6 transition-opacity duration-500 ${
+              toastVisible ? 'opacity-100' : 'opacity-0'
+            }`}
+          >
             <div
               className="rounded-2xl px-5 py-3.5 shadow-lg flex items-center gap-2.5 animate-slideDown"
               style={{ backgroundColor: theme.accent }}
