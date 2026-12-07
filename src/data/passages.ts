@@ -1,4 +1,5 @@
 import type { Passage, Question, ReadingLevel, SubjectCategory } from '@/types';
+import { PURPOSES } from '@/types';
 import { buildQuestionSet } from '@/data/questionBuilder';
 
 interface RawPassage {
@@ -682,6 +683,12 @@ export const PASSAGES = raw.map((p) => ({
 }));
 
 export const BUILTIN_COUNT = PASSAGES.length;
+
+/** Built-in passages whose topic domain matches the user's learning purpose. */
+export const purposePassages = (purpose: PurposeId): Passage[] => {
+  const cats = PURPOSES.find((p) => p.id === purpose)?.categories ?? [];
+  return PASSAGES.filter((p) => cats.includes(p.category));
+};
 
 /** All passages available: built-in exam passages + user-generated cached passages. */
 export const allPassages = (generated: Passage[]): Passage[] => [

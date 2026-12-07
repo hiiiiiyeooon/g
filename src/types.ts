@@ -1,11 +1,44 @@
 export type SchoolLevel = '초등학생' | '중학생' | '고등학생' | '대학생 / 일반인';
 export type ReadingLevel = '기초 다지기' | '실전 독해' | '심화 비판적 읽기';
 export type DailyGoal = 3 | 5 | 7;
+export type PurposeId = 'csat' | 'insight' | 'media';
+
+export interface PurposeDef {
+  id: PurposeId;
+  label: string;
+  desc: string;
+  categories: SubjectCategory[];
+}
+
+export const PURPOSES: PurposeDef[] = [
+  {
+    id: 'csat',
+    label: '국어 비문학 성적 향상',
+    desc: '수능형 논지 전개·추론·<보기> 적용 문항 훈련',
+    categories: ['사회·경제', '법·미디어 리터러시', '과학·기술'],
+  },
+  {
+    id: 'insight',
+    label: '시사·사회 상식',
+    desc: '경제·법·사회 현상의 심층 분석 지문',
+    categories: ['사회·경제', '법·미디어 리터러시'],
+  },
+  {
+    id: 'media',
+    label: '가짜뉴스/미디어 판별력',
+    desc: '사실 vs. 의견 구분, 논리적 오류·편향 팩트체크',
+    categories: ['법·미디어 리터러시', '사회·경제'],
+  },
+];
+
+export const getPurpose = (id: PurposeId): PurposeDef =>
+  PURPOSES.find((p) => p.id === id) ?? PURPOSES[0];
 
 export interface Profile {
   level: SchoolLevel;
   grade: string;
   readingLevel: ReadingLevel;
+  purpose: PurposeId;
   dailyGoal: DailyGoal;
   ultimateGoal: string;
   petId: string;

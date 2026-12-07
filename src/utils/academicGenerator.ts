@@ -1,4 +1,5 @@
-import type { Passage, Profile, Question, ReadingLevel, SubjectCategory } from '@/types';
+import type { Passage, Profile, PurposeId, Question, ReadingLevel, SchoolLevel, SubjectCategory } from '@/types';
+import { getPurpose } from '@/types';
 import { WIKI_TOPICS } from '@/data/wikiTopics';
 import { countChars, splitSentences } from '@/data/questionBuilder';
 
@@ -19,19 +20,35 @@ interface Calib {
   maxChars: number;
   csat: boolean;
   hintPrefix: string;
+  marker: boolean;
 }
 
+/**
+ * 3-axis calibration: grade × level × purpose.
+ * Purpose shapes question style (csat) or analysis framing (insight/media);
+ * grade × level shape length and structural guidance (marker paragraphs).
+ */
 export function calibrate(profile: Profile, difficulty: ReadingLevel): Calib {
   const advanced = isAdvancedTrack(profile, difficulty);
   if (advanced) {
     return {
-      minChars: 750,
+      minChars: 800,
       maxChars: 1000,
       csat: true,
       hintPrefix:
         difficulty === '심화 비판적 읽기'
           ? '수능 심화 관점에서'
           : '수능형 논리 전개를 따라가며',
+      marker: true,
+    };
+  }
+  if (profile.level === '중학생') {
+    return {
+      minChars: 500,
+      maxChars: 650,
+      csat: false,
+      hintPrefix: '중학교 수준의 개념 정리로',
+      marker: true,
     };
   }
   return {
@@ -39,7 +56,25 @@ export function calibrate(profile: Profile, difficulty: ReadingLevel): Calib {
     maxChars: 700,
     csat: false,
     hintPrefix: '개념 중심으로',
+    marker: false,
   };
+}
+
+/** Purpose → topic-domain preference order for generation. */
+export function purposeCategories(purpose: PurposeId): SubjectCategory[] {
+  return getPurpose(purpose).categories;
+}
+
+/** Purpose → label shown as the passage's subject badge. */
+export function purposeSubjectLabel(purpose: PurposeId, csat: boolean): string {
+  switch (purpose) {
+    case 'media':
+      return '미디어 팩트체크';
+    case 'insight':
+      return '시사·사회 심층 분석';
+    case 'csat':
+      return csat ? '학술·수능형' : '수능형 개념 훈련';
+  }
 }
 
 async function fetchJson(url: string): Promise<unknown | null> {
@@ -104,6 +139,31 @@ function usableParagraphs(extract: string): string[] {
     );
 }
 
+/** Media-literacy body: 사실 vs. 의견 구분 + 편향·논리 오류 팩트체크 프레임. */
+function composeMediaBody(sentences: string[], topic: string): string {
+  const core = sentences.slice(0, 7).join(' ');
+  const tail = sentences.slice(-3).join(' ') || core;
+  return `사례 소개: 어느 날 인터넷에 "${topic}"에 관한 짧은 영상이 퍼졌다. 영상 속 주장은 겉보기에 그럴듯했지만, 사실 여부는 확인되지 않았다. ${core}
+
+사실과 의견 구분: 사실은 검증 가능한 진술이고, 의견은 사람의 판단이 들어간 진술이다. 예컨대 "${topic}에 대한 해석은 다를 수 있다"는 의견이지만, "${topic}이 실제로 존재한다"는 사실 확인이 선행되어야 한다.
+
+논리적 오류·편향 분석: 이 영상은 극적인 사례 하나로 일반화하는 "확증편향"과 "넘어가는 논리(성급한 일반화)"를 보인다. 반대 입장의 자료는 인용하지 않았다.
+
+팩트체크 및 시사점: 그러나 ${tail} 팩트체크 결과, 출처가 분명한 자료와 그렇지 않은 자료를 구분하는 것이 무엇보다 중요하다는 시사점을 얻는다.`;
+}
+
+/** 사회·경제 현상 심층 분석 body: 현상 제시 → 원인 분석 → 쟁점과 시사점. */
+function composeInsightBody(sentences: string[], topic: string): string {
+  const core = sentences.slice(0, 8).join(' ');
+  const mid = sentences.slice(4, 10).join(' ') || core;
+  const tail = sentences.slice(-3).join(' ') || core;
+  return `현상 제시: 최근 사회에서 "${topic}"은 뉴스와 일상 대화에서 자주 등장하는 쟁점이 되었다. ${core}
+
+원인 및 배경 분석: 이러한 현상이 나타난 데에는 경제적·제도적 배경이 있다. ${mid}
+
+쟁점 및 시사점: ${tail} 결국 "${topic}"을 둘러싼 찬반 논거를 정확히 파악하고, 자료에 기반해 판단하는 습관이 필요하다는 시사점을 얻는다.`;
+}
+
 /** Arrange sentences into a CSAT-style argument: 배경·문제 제기 → 상반된 관점 → 한계·시사점. */
 function composeCsatBody(sentences: string[], topic: string, academic: { workTitle: string; abstract: string } | null): string {
   const pick = (from: number, to: number, n: number) => sentences.slice(from, to).slice(0, n);
@@ -148,6 +208,53 @@ function buildVocab(body: string, topic: string): { word: string; meaning: strin
     if (out.length >= 3) break;
   }
   return out;
+}
+
+/** Media-literacy questions: 사실 vs. 의견, 논리 오류, 팩트체크 판단. */
+function mediaQuestions(
+  body: string,
+  topic: string,
+  calib: Calib,
+  vocab: { word: string; meaning: string }[]
+): Question[] {
+  const hp = calib.hintPrefix;
+  const v = vocab[0] ?? { word: topic, meaning: '본문의 중심 개념' };
+  return [
+    {
+      text: '윗글의 내용과 일치하는 것은?',
+      options: [
+        '영상 속 주장은 겉보기에 그럴듯했지만 사실 여부는 확인되지 않았다.',
+        '영상 속 주장은 전문가가 모두 검증한 사실이다.',
+        '영상은 반대 입장의 자료를 충분히 인용했다.',
+        '영상의 주장은 별도 확인 없이 사실로 받아들여야 한다.',
+      ],
+      answerIndex: 0,
+      kind: '이해',
+      hint1: `${hp} "사례 소개" 문단에서 주장이 "확인되지 않았다"는 표현에 주목하세요.`,
+      hint2: '정답은 "겉보기에 그럴듯했지만 사실 여부는 확인되지 않았다"는 문장을 그대로 옮긴 것입니다.',
+    },
+    {
+      text: '윗글의 "논리적 오류·편향 분석" 부분에 근거할 때, 영상이 보인 논리적 오류로 가장 적절한 것은?',
+      options: [
+        '극적인 사례 하나로 일반화하고 반대 자료를 인용하지 않은 성급한 일반화',
+        '모든 자료의 출처를 밝히는 성실한 인용 태도',
+        '반대 입장 자료를 먼저 찾아 비교한 균형적 판단',
+        '사실과 의견을 엄격히 구분한 담백한 보도',
+      ],
+      answerIndex: 0,
+      kind: '논리',
+      hint1: `${hp} 본문이 비판하는 태도인지, 칭찬하는 태도인지 먼저 구분해 보세요.`,
+      hint2: '본문은 이 영상의 오류를 "확증편향"과 "성급한 일반화"로 지적합니다. 비판받는 쪽이 정답입니다.',
+    },
+    {
+      text: `문맥상 "${v.word}"의 의미로 가장 적절한 것은?`,
+      options: [v.meaning, '글에서 전혀 다루지 않은 무관한 개념이다.', '오직 감정 표현에 쓰이는 감탄사이다.', '글의 결론을 부정하는 반대어이다.'],
+      answerIndex: 0,
+      kind: '어휘',
+      hint1: `${hp} "${v.word}"가 등장하는 문장 앞뒤를 읽고 문맥상 자연스러운 뜻을 고르세요.`,
+      hint2: '정답은 본문의 설명 문장을 옮긴 것입니다.',
+    },
+  ];
 }
 
 function csatQuestions(
@@ -261,7 +368,10 @@ export interface AcademicGenerateResult {
   error?: 'network' | 'unsuitable';
 }
 
-/** Generate a dual-axis (grade × level) calibrated academic passage. */
+/**
+ * Generate a 3-axis (grade × level × purpose) calibrated academic passage.
+ * Purpose drives body composition + question style; grade × level drive length/structure.
+ */
 export async function generateAcademicPassage(
   profile: Profile,
   difficulty: ReadingLevel,
@@ -276,6 +386,10 @@ export async function generateAcademicPassage(
     const cat = pool.filter((t) => t.category === preferredCategory);
     if (cat.length) pool = cat;
   }
+  // Purpose-first ordering: prefer the purpose's own domains, fall back gracefully.
+  const purposeCats = purposeCategories(profile.purpose);
+  const byPurpose = pool.filter((t) => purposeCats.includes(t.category));
+  if (byPurpose.length) pool = byPurpose;
   if (!pool.length) pool = WIKI_TOPICS;
   const shuffled = [...pool].sort(() => Math.random() - 0.5).slice(0, 4);
 
@@ -288,24 +402,35 @@ export async function generateAcademicPassage(
     // Advanced track enriches with OpenAlex abstract; failure degrades gracefully.
     const academic = calib.csat ? await fetchOpenAlexAbstract(topic.title) : null;
 
-    const body = calib.csat
-      ? composeCsatBody(sentences, cleanTitle(topic.title), academic)
-      : composeSimpleBody(sentences, topic.title);
+    const title = cleanTitle(extract.title);
+    let body: string;
+    let questions: Question[];
+    if (profile.purpose === 'media' && !calib.csat) {
+      body = composeMediaBody(sentences, title);
+      questions = mediaQuestions(body, title, calib, buildVocab(body, title));
+    } else if (profile.purpose === 'insight' && !calib.csat) {
+      body = composeInsightBody(sentences, title);
+      questions = simpleQuestions(body, title, calib, buildVocab(body, title));
+    } else {
+      body = calib.csat
+        ? composeCsatBody(sentences, title, academic)
+        : composeSimpleBody(sentences, title);
+      questions = calib.csat
+        ? csatQuestions(body, title, calib, buildVocab(body, title))
+        : simpleQuestions(body, title, calib, buildVocab(body, title));
+    }
     if (countChars(body) < calib.minChars * 0.7) continue;
 
-    const title = cleanTitle(extract.title);
     const vocab = buildVocab(body, title);
     const passage: Passage = {
       id: `acad-${Date.now()}-${Math.floor(Math.random() * 10000)}`,
       category: topic.category,
       title,
-      subjectLabel: calib.csat ? '학술·수능형' : '개념 설명',
+      subjectLabel: purposeSubjectLabel(profile.purpose, calib.csat),
       difficulty,
       passage: body,
-      questions: calib.csat
-        ? csatQuestions(body, title, calib, vocab)
-        : simpleQuestions(body, title, calib, vocab),
-      summary: `${title}에 관한 ${calib.csat ? '수능형 논증 지문' : '개념 설명 지문'}이다. ${splitSentences(body.replace(/\n+/g, ' '))[0]?.slice(0, 80) ?? ''}…`,
+      questions,
+      summary: `${title}에 관한 ${purposeSubjectLabel(profile.purpose, calib.csat)} 지문이다. ${splitSentences(body.replace(/\n+/g, ' '))[0]?.slice(0, 80) ?? ''}…`,
       vocab,
       source: 'wikipedia',
     };

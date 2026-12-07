@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Check, ChevronLeft, ChevronRight, Sparkles } from 'lucide-react';
-import type { DailyGoal, Profile, ReadingLevel, SchoolLevel, ThemeDef } from '@/types';
-import { PET_DEFS, getPet, getTheme } from '@/types';
+import type { DailyGoal, Profile, PurposeId, ReadingLevel, SchoolLevel, ThemeDef } from '@/types';
+import { PET_DEFS, PURPOSES, getPet, getTheme } from '@/types';
 import { PetArt } from '@/components/PetArt';
 
 interface Props {
@@ -30,6 +30,7 @@ export function Onboarding({ theme, onComplete }: Props) {
   const [level, setLevel] = useState<SchoolLevel | null>(null);
   const [grade, setGrade] = useState<string | null>(null);
   const [readingLevel, setReadingLevel] = useState<ReadingLevel | null>(null);
+  const [purpose, setPurpose] = useState<PurposeId | null>(null);
   const [dailyGoal, setDailyGoal] = useState<DailyGoal | null>(null);
   const [ultimateGoal, setUltimateGoal] = useState('');
   const [petId, setPetId] = useState<string | null>(null);
@@ -43,18 +44,20 @@ export function Onboarding({ theme, onComplete }: Props) {
     switch (step) {
       case 0: return level !== null && grade !== null;
       case 1: return readingLevel !== null;
-      case 2: return dailyGoal !== null && ultimateGoal.trim().length > 0;
-      case 3: return petId !== null && petName.trim().length > 0;
+      case 2: return purpose !== null;
+      case 3: return dailyGoal !== null && ultimateGoal.trim().length > 0;
+      case 4: return petId !== null && petName.trim().length > 0;
       default: return false;
     }
-  }, [step, level, grade, readingLevel, dailyGoal, ultimateGoal, petId, petName]);
+  }, [step, level, grade, readingLevel, purpose, dailyGoal, ultimateGoal, petId, petName]);
 
   const finish = () => {
-    if (!stepValid || !level || !grade || !readingLevel || !dailyGoal || !petId) return;
+    if (!stepValid || !level || !grade || !readingLevel || !purpose || !dailyGoal || !petId) return;
     onComplete({
       level,
       grade,
       readingLevel,
+      purpose,
       dailyGoal,
       ultimateGoal: ultimateGoal.trim(),
       petId,
@@ -134,6 +137,30 @@ export function Onboarding({ theme, onComplete }: Props) {
                 </span>
               </span>
               {readingLevel === rl && <Check size={18} className="shrink-0" />}
+            </button>
+          ))}
+        </div>
+      ),
+    },
+    {
+      title: '독해 훈련 목적을 알려주세요',
+      subtitle: '목적에 따라 지문 주제와 문제 스타일이 달라져요',
+      content: (
+        <div className="space-y-2.5">
+          {PURPOSES.map((p) => (
+            <button
+              key={p.id}
+              onClick={() => setPurpose(p.id)}
+              style={selectedStyle(purpose === p.id)}
+              className={`${chip(purpose === p.id)} flex items-center justify-between`}
+            >
+              <span>
+                {p.label}
+                <span className={`block text-xs font-normal mt-0.5 ${purpose === p.id ? 'text-white/80' : 'text-gray-400'}`}>
+                  {p.desc}
+                </span>
+              </span>
+              {purpose === p.id && <Check size={18} className="shrink-0" />}
             </button>
           ))}
         </div>
