@@ -32,7 +32,7 @@ export function calibrate(profile: Profile, difficulty: ReadingLevel): Calib {
   const advanced = isAdvancedTrack(profile, difficulty);
   if (advanced) {
     return {
-      minChars: 800,
+      minChars: 850,
       maxChars: 1000,
       csat: true,
       hintPrefix:
@@ -45,15 +45,15 @@ export function calibrate(profile: Profile, difficulty: ReadingLevel): Calib {
   if (profile.level === '중학생') {
     return {
       minChars: 500,
-      maxChars: 650,
+      maxChars: 620,
       csat: false,
       hintPrefix: '중학교 수준의 개념 정리로',
       marker: true,
     };
   }
   return {
-    minChars: 550,
-    maxChars: 700,
+    minChars: 500,
+    maxChars: 650,
     csat: false,
     hintPrefix: '개념 중심으로',
     marker: false,
